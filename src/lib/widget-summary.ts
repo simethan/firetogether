@@ -1,4 +1,6 @@
-import { calculateDashboardSummary } from "@/lib/finance";
+import type { SupabaseClient } from "@supabase/supabase-js";
+
+import { calculateDashboardSummary, getCurrentMonthValue, getMonthStartDate } from "@/lib/finance";
 import type { Budget, Category, Expense, User } from "@/lib/types";
 
 export type WidgetSummary = {
@@ -77,4 +79,56 @@ export function buildWidgetSummary({
     },
     topCategory: top ? { name: top.name, amount: money(top.amount) } : null,
   };
+}
+
+type ServiceClient = SupabaseClient;
+
+/**
+ * Loads the current month's rows for the user's couple and builds the widget
+ * payload. Returns null if the user has no couple or a query fails.
+ */
+export async function loadWidgetSummary(
+  admin: ServiceClient,
+  user: { id: string; couple_id: string | null },
+  timeZone: string,
+): Promise<WidgetSummary | null> {
+  if (!user.couple_id) return null;
+
+  const currentMonthStart = getMonthStartDate(getCurrentMonthValue(timeZone));
+
+  const [members, categories, expenses, budgets] = await Promise.all([
+    admin
+      .from("users")
+      .select("id, couple_id, email, name, created_at")
+      .eq("couple_id", user.couple_id)
+      .order("created_at", { ascending: true }),
+    admin
+      .from("categories")
+      .select("id, couple_id, name, icon, is_default, created_at")
+      .eq("couple_id", user.couple_id)
+      .order("is_default", { ascending: false })
+      .order("name", { ascending: true }),
+    admin
+      .from("expenses")
+      .select("id, couple_id, user_id, category_id, amount, expense_date, split_type, custom_ratio, created_at")
+      .eq("couple_id", user.couple_id)
+      .gte("expense_date", currentMonthStart),
+    admin
+      .from("budgets")
+      .select("id, couple_id, category_id, month, amount, funded_amount, is_shared")
+      .eq("couple_id", user.couple_id)
+      .eq("month", currentMonthStart),
+  ]);
+
+  if (members.error || categories.error || expenses.error || budgets.error) {
+    return null;
+  }
+
+  return buildWidgetSummary({
+    userId: user.id,
+    members: (members.data ?? []) as User[],
+    categories: (categories.data ?? []) as Category[],
+    expenses: (expenses.data ?? []) as Expense[],
+    budgets: (budgets.data ?? []) as Budget[],
+  });
 }
