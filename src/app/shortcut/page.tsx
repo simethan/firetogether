@@ -12,6 +12,7 @@ import {
 import { CategoryIcon } from "@/components/categories/category-icon";
 import { CopyButton } from "@/components/shortcut/copy-button";
 import { TokenManager } from "@/components/shortcut/token-manager";
+import { WidgetLinkManager } from "@/components/shortcut/widget-link-manager";
 import { createServiceClient } from "@/lib/supabase/admin";
 import { getAuthUserId } from "@/lib/auth";
 import { getSiteUrl } from "@/lib/siteUrl";
@@ -26,7 +27,7 @@ export default async function ShortcutPage() {
   const admin = createServiceClient();
   const { data: currentUser } = await admin
     .from("users")
-    .select("id, couple_id, email, name, shortcut_token")
+    .select("id, couple_id, email, name, shortcut_token, widget_key")
     .eq("id", authUserId)
     .maybeSingle();
 
@@ -47,6 +48,9 @@ export default async function ShortcutPage() {
   const endpoint = `${getSiteUrl()}/api/shortcuts/add-expense`;
   const categoriesEndpoint = `${getSiteUrl()}/api/shortcuts/categories`;
   const summaryEndpoint = `${getSiteUrl()}/api/shortcuts/summary`;
+  const widgetUrl = currentUser.widget_key
+    ? `${getSiteUrl()}/api/widget/summary/${currentUser.widget_key}`
+    : null;
   const authHeader = shortcutToken ? `Bearer ${shortcutToken}` : "";
   const shortcutUrl =
     "https://www.icloud.com/shortcuts/9dd9a791bd254b75badd37ef1d4e3d29";
@@ -125,6 +129,22 @@ export default async function ShortcutPage() {
               currentToken={shortcutToken}
               authHeader={authHeader}
             />
+          </CardContent>
+        </Card>
+
+        {/* Widget link card */}
+        <Card>
+          <CardHeader>
+            <CardTitle className="text-xl font-semibold">
+              Home Screen widget
+            </CardTitle>
+            <CardDescription>
+              Your widget loads this link to show this month&apos;s totals. It
+              needs no token, so the link itself is the key.
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <WidgetLinkManager widgetUrl={widgetUrl} />
           </CardContent>
         </Card>
 
